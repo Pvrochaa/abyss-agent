@@ -100,11 +100,11 @@ export default function Hero() {
               />
               <div className="absolute inset-[6%] overflow-hidden rounded-full border border-steel/70 shadow-[0_0_60px_-10px_rgba(12,247,247,0.35)]">
                 <Image
-                  src="/abyss-mascot-hires.jpg"
-                  alt="Abyss Agent mascot — a cybernetic pixel-art octopus"
+                  src="/abyss-mascot-v2.png"
+                  alt="Abyss Agent mascot — a cybernetic octopus"
                   fill
                   sizes="420px"
-                  className="scale-[1.12] object-cover"
+                  className="object-cover"
                   priority
                 />
               </div>
