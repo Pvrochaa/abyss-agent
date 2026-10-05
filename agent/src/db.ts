@@ -70,15 +70,18 @@ export async function insertDive(params: {
   signals: Record<string, unknown>;
   level?: string | null;
   rulesetVersion?: string | null;
+  report?: string | null;
 }) {
   await requirePool().query(
-    `insert into dives (mint, stage, top10_supply_pct, signals, level, ruleset_version)
-     values ($1, $2, $3, $4, $5, $6)
+    `insert into dives (mint, stage, top10_supply_pct, signals, level, ruleset_version, report)
+     values ($1, $2, $3, $4, $5, $6, $7)
      on conflict (mint, stage) do update
        set top10_supply_pct = excluded.top10_supply_pct,
            signals = excluded.signals,
            level = excluded.level,
-           ruleset_version = excluded.ruleset_version`,
+           ruleset_version = excluded.ruleset_version,
+           -- keep an existing report rather than paying for a new one
+           report = coalesce(dives.report, excluded.report)`,
     [
       params.mint,
       params.stage,
@@ -86,6 +89,7 @@ export async function insertDive(params: {
       JSON.stringify(params.signals),
       params.level ?? null,
       params.rulesetVersion ?? null,
+      params.report ?? null,
     ]
   );
 }
@@ -129,6 +133,14 @@ export async function getDeployerStats(wallet: string): Promise<DeployerStats | 
     migratedCount: row.migrated_count,
     firstSeenAt: row.first_seen_at,
   };
+}
+
+export async function getSymbolForMint(mint: string): Promise<string | null> {
+  const result = await requirePool().query<{ symbol: string | null }>(
+    `select symbol from tokens where mint = $1`,
+    [mint]
+  );
+  return result.rows[0]?.symbol ?? null;
 }
 
 export async function getCreatorForMint(mint: string): Promise<string | null> {

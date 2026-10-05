@@ -8,6 +8,7 @@
     "start": "tsx src/index.ts",
     "migrate": "tsx src/migrate.ts",
     "backfill-scores": "tsx src/backfillScores.ts",
+    "test-guard": "tsx src/testGuard.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

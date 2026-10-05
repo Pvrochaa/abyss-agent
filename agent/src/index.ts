@@ -4,6 +4,7 @@ import { CurveTracker } from "./curveTracker.js";
 import { getHolderConcentration, getHolderConcentrationExcludingLargest } from "./helius.js";
 import { getDevHoldingPct, getEarlyBuyers, detectBundles, buildFunderGraph } from "./wallets.js";
 import { score as scoreSignals } from "./scoring.js";
+import { generateReport } from "./report.js";
 import * as db from "./db.js";
 
 if (!process.env.HELIUS_API_KEY) {
@@ -109,6 +110,8 @@ pumpPortal.on("migration", async (migration) => {
     const funderGroupCount = (priorDive?.signals.funderGroups as unknown[] | undefined)?.length ?? null;
 
     const result = scoreSignals({ top10SupplyPct, devHoldingPct, deployerHistory, bundleCount, funderGroupCount });
+    const symbol = await db.getSymbolForMint(migration.mint);
+    const report = await generateReport({ symbol, stage: "migrated", score: result });
 
     log("migration_snapshot", {
       mint: migration.mint,
@@ -116,6 +119,8 @@ pumpPortal.on("migration", async (migration) => {
       devHoldingPct,
       level: result.level,
       points: result.points,
+      reportSource: report.source,
+      reportNote: report.note,
     });
 
     await db.markTokenStage(migration.mint, "migrated_at");
@@ -128,9 +133,11 @@ pumpPortal.on("migration", async (migration) => {
         devHoldingPct,
         deployerHistory,
         scoreReasons: result.reasons,
+        reportSource: report.source,
       },
       level: result.level,
       rulesetVersion: result.rulesetVersion,
+      report: report.text,
     });
 
     if (creator) await db.incrementDeployerStage(creator, "migrated_count");
@@ -165,6 +172,9 @@ tracker.on("finalStretch", async (hit) => {
       funderGroupCount: funderGroups.length,
     });
 
+    const symbol = await db.getSymbolForMint(hit.mint);
+    const report = await generateReport({ symbol, stage: "final_stretch", score: result });
+
     log("final_stretch_snapshot", {
       mint: hit.mint,
       top10SupplyPct,
@@ -175,6 +185,8 @@ tracker.on("finalStretch", async (hit) => {
       funderGroupCount: funderGroups.length,
       level: result.level,
       points: result.points,
+      reportSource: report.source,
+      reportNote: report.note,
     });
 
     await db.markTokenStage(hit.mint, "final_stretch_at");
@@ -190,9 +202,11 @@ tracker.on("finalStretch", async (hit) => {
         bundles,
         funderGroups,
         scoreReasons: result.reasons,
+        reportSource: report.source,
       },
       level: result.level,
       rulesetVersion: result.rulesetVersion,
+      report: report.text,
     });
     await db.incrementDeployerStage(hit.creator, "final_stretch_count");
   } catch (err) {
