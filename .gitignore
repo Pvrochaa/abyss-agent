@@ -1,0 +1,23 @@
+# Claude Code
+.claude/
+
+# Dependencies
+node_modules/
+
+# Env / secrets
+.env
+.env.local
+.env.*.local
+
+# Next.js
+site/.next/
+site/out/
+site/next-env.d.ts
+site/*.tsbuildinfo
+
+# Agent build output
+agent/dist/
+
+# OS
+.DS_Store
+Thumbs.db

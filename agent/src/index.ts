@@ -1,0 +1,170 @@
+import "dotenv/config";
+import { PumpPortalClient } from "./pumpportal.js";
+import { CurveTracker } from "./curveTracker.js";
+import { getHolderConcentration } from "./helius.js";
+import { getDevHoldingPct, getEarlyBuyers, detectBundles, buildFunderGraph } from "./wallets.js";
+import * as db from "./db.js";
+
+if (!process.env.HELIUS_API_KEY) {
+  console.error("Missing HELIUS_API_KEY — copy .env.example to .env and fill it in.");
+  process.exit(1);
+}
+if (!process.env.DATABASE_URL) {
+  console.error("Missing DATABASE_URL — copy .env.example to .env and fill it in.");
+  process.exit(1);
+}
+
+const pumpPortal = new PumpPortalClient();
+const tracker = new CurveTracker();
+
+function log(event: string, data: Record<string, unknown>) {
+  console.log(JSON.stringify({ ts: new Date().toISOString(), event, ...data }));
+}
+
+function logError(event: string, mint: string, err: unknown) {
+  log(event, { mint, error: (err as Error).message });
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Right at migration, Helius's indexer sometimes hasn't caught up with the
+ * new token accounts yet ("could not find account" / "not a Token mint").
+ * One short retry clears some of these; if it still fails, we'd rather
+ * persist the dive with no concentration number than lose the record
+ * entirely (holder data is enrichment, not the event itself).
+ */
+async function getHolderConcentrationWithRetry(mint: string): Promise<number | null> {
+  try {
+    return await getHolderConcentration(mint);
+  } catch {
+    await sleep(4000);
+    try {
+      return await getHolderConcentration(mint);
+    } catch (err) {
+      logError("holder_concentration_failed", mint, err);
+      return null;
+    }
+  }
+}
+
+pumpPortal.on("connected", () => log("pumpportal_connected", {}));
+pumpPortal.on("disconnected", () => log("pumpportal_disconnected", {}));
+
+pumpPortal.on("newToken", async (token) => {
+  if (token.is_mayhem_mode) {
+    log("token_skipped_mayhem_mode", { mint: token.mint });
+  } else {
+    tracker.track(token.mint, token.bondingCurveKey, token.traderPublicKey);
+  }
+
+  log("token_created", {
+    mint: token.mint,
+    creator: token.traderPublicKey,
+    symbol: token.symbol,
+    tracking: tracker.size,
+  });
+
+  if (!token.bondingCurveKey) return; // nothing worth persisting without it
+
+  try {
+    await db.upsertDeployerOnLaunch(token.traderPublicKey);
+    await db.insertToken({
+      mint: token.mint,
+      creator: token.traderPublicKey,
+      bondingCurveKey: token.bondingCurveKey,
+      symbol: token.symbol,
+      name: token.name,
+    });
+  } catch (err) {
+    logError("token_persist_failed", token.mint, err);
+  }
+});
+
+pumpPortal.on("migration", async (migration) => {
+  tracker.untrack(migration.mint);
+  log("token_migrated", { mint: migration.mint, pool: migration.pool });
+
+  try {
+    const top10SupplyPct = await getHolderConcentrationWithRetry(migration.mint);
+    log("migration_snapshot", { mint: migration.mint, top10SupplyPct });
+
+    await db.ensureTokenExists(migration.mint);
+    await db.markTokenStage(migration.mint, "migrated_at");
+    await db.insertDive({
+      mint: migration.mint,
+      stage: "migrated",
+      top10SupplyPct,
+      signals: { pool: migration.pool ?? null },
+    });
+
+    const creator = await db.getCreatorForMint(migration.mint);
+    if (creator) await db.incrementDeployerStage(creator, "migrated_count");
+  } catch (err) {
+    logError("migration_persist_failed", migration.mint, err);
+  }
+});
+
+tracker.on("finalStretch", async (hit) => {
+  log("final_stretch", {
+    mint: hit.mint,
+    creator: hit.creator,
+    progress: Math.round(hit.progress * 1000) / 10, // one decimal, as %
+  });
+
+  try {
+    const [top10SupplyPct, devHoldingPct, deployerHistory] = await Promise.all([
+      getHolderConcentration(hit.mint),
+      getDevHoldingPct(hit.mint, hit.creator),
+      db.getDeployerStats(hit.creator),
+    ]);
+
+    const earlyBuyers = await getEarlyBuyers(hit.bondingCurveKey, hit.mint);
+    const bundles = detectBundles(earlyBuyers);
+    const funderGroups = await buildFunderGraph(earlyBuyers);
+
+    log("final_stretch_snapshot", {
+      mint: hit.mint,
+      top10SupplyPct,
+      devHoldingPct,
+      deployerHistory,
+      earlyBuyerCount: earlyBuyers.length,
+      bundleCount: bundles.length,
+      funderGroupCount: funderGroups.length,
+    });
+
+    await db.markTokenStage(hit.mint, "final_stretch_at");
+    await db.insertDive({
+      mint: hit.mint,
+      stage: "final_stretch",
+      top10SupplyPct,
+      signals: {
+        curveProgress: hit.progress,
+        devHoldingPct,
+        deployerHistory,
+        earlyBuyers,
+        bundles,
+        funderGroups,
+      },
+    });
+    await db.incrementDeployerStage(hit.creator, "final_stretch_count");
+  } catch (err) {
+    logError("final_stretch_persist_failed", hit.mint, err);
+  }
+});
+
+tracker.start();
+pumpPortal.connect();
+
+setInterval(() => {
+  log("tracker_stats", { tracked: tracker.size, due: tracker.dueCount });
+}, 30_000);
+
+process.on("SIGINT", async () => {
+  pumpPortal.close();
+  tracker.stop();
+  await db.pool?.end();
+  process.exit(0);
+});
