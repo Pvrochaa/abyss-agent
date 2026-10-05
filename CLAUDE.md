@@ -216,7 +216,33 @@ Serviço Node/TypeScript separado do site (não roda em serverless — precisa m
      - Validado numa segunda rodada de 6 minutos: **zero 429**, e um `final_stretch` real disparou o pipeline inteiro (holders + dev + deployer + 15 early buyers + 4 bundles + 1 grupo de financiador compartilhado) de ponta a ponta.
   - Comportamento em janelas de horas (não só minutos) ainda não foi observado — o backoff deveria estabilizar o volume de polls mesmo com o tracked set sempre crescendo, mas isso é projeto, não teste.
 - **Site ligado no banco real (feito):** `site/src/lib/db.ts` usa o mesmo `DATABASE_URL` (pooler) do agente, só leitura. `/ledger` virou Server Component (`getRecentDives` + `getLedgerStats`, `revalidate = 30`) passando dado real pro componente interativo `Ledger`; `/dive/[address]` busca `getDivesForMint` e mostra os sinais reais coletados (sem inventar nível — mostra "Scoring pending" enquanto o motor de pontuação não existir). Testado com tokens reais: $GTA 6 Coin, $Agents, $Grok etc. aparecendo no Ledger com dado genuíno do agente.
-- **O que ainda falta:** dados pós-migração além da concentração (pool na PumpSwap, venda do dev depois de migrar), a pontuação em si + geração do relatório com IA (sem isso, `level`/`report` continuam nulos em todo lugar), follow-ups +24h/+7d/+30d (tabela `follow_ups` existe mas nada escreve nela ainda), e a página `/developers` ainda mostra o exemplo ilustrativo em vez de dado real da tabela `deployers`.
+- **Motor de pontuação v0.1 (feito):** `src/scoring.ts` — função pura `score(input) -> {level, points, rulesetVersion, reasons[]}`, determinística, sem LLM nenhum envolvido. `RULESET_VERSION = "v0.1"`, exportado e gravado em `dives.ruleset_version` em cada dive, exatamente pra viabilizar o que o §4 pede (relatório antigo permanece legível contra a régua da época mesmo se os pesos mudarem depois).
+  - **Pesos atuais** (soma de pontos → nível: 0-15 Surface, 16-35 Twilight, 36-60 Midnight, 61+ Abyss):
+    - `top10SupplyPct`: >50% = 20pts, >35% = 12pts, >20% = 5pts
+    - `devHoldingPct`: >30% = 25pts, >15% = 15pts, >5% = 8pts
+    - `deployerHistory`: primeiro launch da wallet = 0pts (neutro, não premia por "não ter histórico"); ≥5 launches = +10pts; ≥3 launches com 0 migrados = +15pts
+    - `bundleCount`: ≥3 = 18pts, ≥1 = 8pts
+    - `funderGroupCount`: ≥2 = 20pts, ≥1 = 10pts
+  - Essas pesos são o **v0.1** chutado por mim a partir do que faz sentido com os sinais que já existem — não foram validados contra resultado real ainda (precisa dos follow-ups +24h/+7d/+30d rodando por um tempo pra calibrar de verdade, que é literalmente o próximo passo do roadmap/Fase 2). Mudar um peso = subir a versão e rodar `npm run backfill-scores` (`src/backfillScores.ts`) pra re-pontuar o histórico.
+  - **Bug de metodologia achado e corrigido durante a validação:** testei a pontuação contra os dives reais já salvos (`backfill-scores`, rodado como dry-run primeiro) e quase todo token **migrado** deu concentração de 90-100% nos top 10 holders — não é whale, é o **próprio pool da PumpSwap** aparecendo como maior conta do token (assim que uma AMM pool funciona). O evento de migração do PumpPortal só manda o *tipo* do pool (`"pump-amm"`), não o endereço — não dá pra excluir por identidade. Solução adotada: `getHolderConcentrationExcludingLargest` (`helius.ts`) descarta sempre o **maior holder** antes de somar o top 10, assumindo que é o pool quando ele domina (confirmado contra 6 tokens reais: ex. um caso foi de 100% bruto pra 0.6% excluindo o #1). Usado só no estágio `migrated` — no `final_stretch` a curva de bonding já está com pouco saldo perto da migração, então a concentração bruta já é significativa sem ajuste.
+  - Validado: 16 dives reais re-pontuados (`npm run backfill-scores`), níveis aparecendo de verdade no site (`/ledger`, `/dive/[endereço]`) em vez de "Scoring pending".
+- **O que ainda falta:** geração do relatório com IA (texto a partir da pontuação — item 5 do roadmap; sem isso, `dives.report` continua nulo), dados pós-migração além da concentração (venda do dev depois de migrar — hoje recalcula `devHoldingPct` no momento da migração mas não compara com o valor do final_stretch pra detectar dump), follow-ups +24h/+7d/+30d (tabela `follow_ups` existe mas nada escreve nela ainda — são esses dados que vão validar/recalibrar os pesos do v0.1), e a página `/developers` ainda mostra o exemplo ilustrativo em vez de dado real da tabela `deployers`.
+
+## 9c. Deploy (Vercel)
+
+Live em **https://abyss-agent.vercel.app** (conta `rochaacorporation`, projeto `abyss-agent`). Repo no GitHub: `Pvrochaa/abyss-agent` (privado), monorepo com `site/` e `agent/` juntos — `.vercel/` só existe dentro de `site/`.
+
+**Bug real que travou o primeiro deploy, documentado porque não é óbvio:** o projeto foi criado via `vercel project add` (em branco) em vez de importado com detecção automática — isso deixou `framework: null` nas configurações do projeto. O `next build` rodava perfeito (local e remoto), mas a Vercel servia **404 em toda rota**, até `/robots.txt`, porque sem o framework declarado ela não aplica o adaptador de rotas do Next.js corretamente, mesmo com o build output tecnicamente correto. Resolvido com um `site/vercel.json`:
+```json
+{ "framework": "nextjs" }
+```
+Sinal de alerta pra reconhecer isso de novo: `vercel pull` mostrando `"framework": null` em `.vercel/project.json`, ou builds limpos que mesmo assim resultam em 404 universal.
+
+**Quase-acidente a evitar:** `vercel link` sem especificar `--project` faz auto-match pelo nome da pasta + conta — nessa conta (cheia de projetos de clientes), isso quase vinculou nosso deploy a um projeto não relacionado chamado `site` (de outro cliente). Sempre usar `vercel project add <nome-específico>` + `vercel link --project <nome-específico>` nessa conta.
+
+**Variáveis de ambiente em produção:** `HELIUS_API_KEY`, `DATABASE_URL` (mesmo banco do agente, via pooler) e `NEXT_PUBLIC_SITE_URL=https://abyss-agent.vercel.app` (trocar quando o domínio `abyssagent.pro` existir).
+
+**Deployment Protection** (SSO da Vercel) estava ativa por padrão na conta/projeto e bloqueava acesso público — desativada manualmente no painel (Settings → Deployment Protection).
 - **Risco de escala conhecido, ainda não resolvido:** com dezenas de tokens novos por minuto, o número de tokens sendo "pollados" a cada 20s cresce rápido — pode esbarrar em rate limit da Helius em volume alto. Provável próximo ajuste: filtrar o que entra no tracking (ex. só tokens com alguma atividade mínima) antes de gastar polling neles.
 
 **Primeira integração real (Helius):** `lib/helius.ts` chama a RPC da Helius (supply, `getTokenLargestAccounts`, DAS `getAsset`) via `HELIUS_API_KEY` em `site/.env.local` (fora do git; `.env.example` documenta as chaves esperadas). Rota `app/api/dive/route.ts` expõe isso como `GET /api/dive?mint=<endereço>`, e `/scan` já usa de verdade — mostra supply, metadata e concentração do top 10 holders. É só a primeira fatia: ainda falta carteira do dev, histórico do deployer, wallets ligadas e a pontuação em si (isso continua precisando do PumpPortal + das regras determinísticas, não dá pra fazer só com RPC). `getTokenLargestAccounts` falha para tokens com holder count gigantesco (ex. USDC) — não é bug, é limite da Helius pra esse método; não afeta tokens pump.fun reais (poucos holders).
@@ -272,7 +298,6 @@ Não existe uma Moody's/Chainalysis para memecoins. Quem virar a referência de 
 
 ## 13. Em aberto / próximas decisões
 
-- Escrever as regras de pontuação com pesos específicos por sinal (documento próprio, técnico).
 - Decidir se o X entra no lançamento ou só o site.
 - Registrar `abyssagent.pro` (escolhido no lugar de abyss.pro), reservar o @ no X e checar o ticker $ABYSS.
 - Definir canal de contato para B2B/enterprise (hoje a página `/developers` diz que não aceita cadastros ainda).

@@ -59,6 +59,27 @@ export async function getHolderConcentration(mint: string): Promise<number | nul
   return (top10 / supply) * 100;
 }
 
+/**
+ * Concentration among holders ranked #2–#11, skipping the single largest.
+ * After migration, the PumpSwap pool holds most of the supply by design —
+ * PumpPortal's migration event only gives a pool *type* string ("pump-amm"),
+ * not the pool's actual address, so we can't exclude it by identity.
+ * Empirically (checked against real migrated tokens) the pool is reliably
+ * the #1 holder when it dominates, so dropping rank #1 unconditionally is a
+ * simpler, more robust proxy than trying to match an address we don't have.
+ * When no single holder dominates, this just drops whatever the largest
+ * wallet happens to be — a small, acceptable distortion either way.
+ */
+export async function getHolderConcentrationExcludingLargest(mint: string): Promise<number | null> {
+  const [supply, owners] = await Promise.all([getTokenSupply(mint), getTokenAccountOwners(mint)]);
+  if (!supply) return null;
+
+  const amounts = [...owners.values()].sort((a, b) => b - a);
+  const rest = amounts.slice(1, 11);
+  const top10 = rest.reduce((sum, a) => sum + a, 0);
+  return (top10 / supply) * 100;
+}
+
 /** The owning wallet behind each of a mint's token accounts (not just the largest). */
 export async function getTokenAccountOwners(mint: string): Promise<Map<string, number>> {
   // getTokenLargestAccounts gives us the account addresses, not owners — we

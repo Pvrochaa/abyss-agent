@@ -68,15 +68,39 @@ export async function insertDive(params: {
   stage: "final_stretch" | "migrated";
   top10SupplyPct: number | null;
   signals: Record<string, unknown>;
+  level?: string | null;
+  rulesetVersion?: string | null;
 }) {
   await requirePool().query(
-    `insert into dives (mint, stage, top10_supply_pct, signals)
-     values ($1, $2, $3, $4)
+    `insert into dives (mint, stage, top10_supply_pct, signals, level, ruleset_version)
+     values ($1, $2, $3, $4, $5, $6)
      on conflict (mint, stage) do update
        set top10_supply_pct = excluded.top10_supply_pct,
-           signals = excluded.signals`,
-    [params.mint, params.stage, params.top10SupplyPct, JSON.stringify(params.signals)]
+           signals = excluded.signals,
+           level = excluded.level,
+           ruleset_version = excluded.ruleset_version`,
+    [
+      params.mint,
+      params.stage,
+      params.top10SupplyPct,
+      JSON.stringify(params.signals),
+      params.level ?? null,
+      params.rulesetVersion ?? null,
+    ]
   );
+}
+
+export type DiveSignals = {
+  stage: "final_stretch" | "migrated";
+  signals: Record<string, unknown>;
+};
+
+export async function getDive(mint: string, stage: "final_stretch" | "migrated"): Promise<DiveSignals | null> {
+  const result = await requirePool().query<{ stage: "final_stretch" | "migrated"; signals: Record<string, unknown> }>(
+    `select stage, signals from dives where mint = $1 and stage = $2`,
+    [mint, stage]
+  );
+  return result.rows[0] ?? null;
 }
 
 export type DeployerStats = {

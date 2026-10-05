@@ -1,8 +1,9 @@
 import "dotenv/config";
 import { PumpPortalClient } from "./pumpportal.js";
 import { CurveTracker } from "./curveTracker.js";
-import { getHolderConcentration } from "./helius.js";
+import { getHolderConcentration, getHolderConcentrationExcludingLargest } from "./helius.js";
 import { getDevHoldingPct, getEarlyBuyers, detectBundles, buildFunderGraph } from "./wallets.js";
+import { score as scoreSignals } from "./scoring.js";
 import * as db from "./db.js";
 
 if (!process.env.HELIUS_API_KEY) {
@@ -36,13 +37,13 @@ function sleep(ms: number) {
  * persist the dive with no concentration number than lose the record
  * entirely (holder data is enrichment, not the event itself).
  */
-async function getHolderConcentrationWithRetry(mint: string): Promise<number | null> {
+async function withRetry<T>(fn: () => Promise<T>, mint: string): Promise<T | null> {
   try {
-    return await getHolderConcentration(mint);
+    return await fn();
   } catch {
     await sleep(4000);
     try {
-      return await getHolderConcentration(mint);
+      return await fn();
     } catch (err) {
       logError("holder_concentration_failed", mint, err);
       return null;
@@ -88,19 +89,50 @@ pumpPortal.on("migration", async (migration) => {
   log("token_migrated", { mint: migration.mint, pool: migration.pool });
 
   try {
-    const top10SupplyPct = await getHolderConcentrationWithRetry(migration.mint);
-    log("migration_snapshot", { mint: migration.mint, top10SupplyPct });
-
     await db.ensureTokenExists(migration.mint);
+
+    // Excludes the single largest holder — by this point that's reliably
+    // the fresh PumpSwap pool, not a real wallet (see getHolderConcentrationExcludingLargest).
+    const top10SupplyPct = await withRetry(() => getHolderConcentrationExcludingLargest(migration.mint), migration.mint);
+    const creator = await db.getCreatorForMint(migration.mint);
+
+    const [devHoldingPct, deployerHistory, priorDive] = await Promise.all([
+      creator ? getDevHoldingPct(migration.mint, creator).catch(() => null) : Promise.resolve(null),
+      creator ? db.getDeployerStats(creator) : Promise.resolve(null),
+      db.getDive(migration.mint, "final_stretch"),
+    ]);
+
+    // Bundles and shared-funder groups are about who bought early — that
+    // doesn't change after migration, so reuse the final-stretch read
+    // instead of re-walking transaction history for the same answer.
+    const bundleCount = (priorDive?.signals.bundles as unknown[] | undefined)?.length ?? null;
+    const funderGroupCount = (priorDive?.signals.funderGroups as unknown[] | undefined)?.length ?? null;
+
+    const result = scoreSignals({ top10SupplyPct, devHoldingPct, deployerHistory, bundleCount, funderGroupCount });
+
+    log("migration_snapshot", {
+      mint: migration.mint,
+      top10SupplyPct,
+      devHoldingPct,
+      level: result.level,
+      points: result.points,
+    });
+
     await db.markTokenStage(migration.mint, "migrated_at");
     await db.insertDive({
       mint: migration.mint,
       stage: "migrated",
       top10SupplyPct,
-      signals: { pool: migration.pool ?? null },
+      signals: {
+        pool: migration.pool ?? null,
+        devHoldingPct,
+        deployerHistory,
+        scoreReasons: result.reasons,
+      },
+      level: result.level,
+      rulesetVersion: result.rulesetVersion,
     });
 
-    const creator = await db.getCreatorForMint(migration.mint);
     if (creator) await db.incrementDeployerStage(creator, "migrated_count");
   } catch (err) {
     logError("migration_persist_failed", migration.mint, err);
@@ -125,6 +157,14 @@ tracker.on("finalStretch", async (hit) => {
     const bundles = detectBundles(earlyBuyers);
     const funderGroups = await buildFunderGraph(earlyBuyers);
 
+    const result = scoreSignals({
+      top10SupplyPct,
+      devHoldingPct,
+      deployerHistory,
+      bundleCount: bundles.length,
+      funderGroupCount: funderGroups.length,
+    });
+
     log("final_stretch_snapshot", {
       mint: hit.mint,
       top10SupplyPct,
@@ -133,6 +173,8 @@ tracker.on("finalStretch", async (hit) => {
       earlyBuyerCount: earlyBuyers.length,
       bundleCount: bundles.length,
       funderGroupCount: funderGroups.length,
+      level: result.level,
+      points: result.points,
     });
 
     await db.markTokenStage(hit.mint, "final_stretch_at");
@@ -147,7 +189,10 @@ tracker.on("finalStretch", async (hit) => {
         earlyBuyers,
         bundles,
         funderGroups,
+        scoreReasons: result.reasons,
       },
+      level: result.level,
+      rulesetVersion: result.rulesetVersion,
     });
     await db.incrementDeployerStage(hit.creator, "final_stretch_count");
   } catch (err) {
