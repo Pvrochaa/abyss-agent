@@ -60,7 +60,7 @@ export default function Nav({ railOffset = false }: { railOffset?: boolean }) {
       >
         <Link href="/" className="group flex items-center gap-2.5">
           <Image
-            src="/abyss-mascot-hires.jpg"
+            src="/abyss-mascot-v2.png"
             alt=""
             width={34}
             height={34}
