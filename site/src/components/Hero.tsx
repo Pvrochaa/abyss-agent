@@ -20,7 +20,11 @@ export default function Hero() {
       <div className="relative mx-auto max-w-6xl px-6">
         <div className="grid items-start gap-14 lg:grid-cols-[1.1fr_1fr]">
           <div>
-            <p className="font-mono-tag mb-6 text-[15px] uppercase text-cyan sm:text-[16px]">
+            <p className="font-mono-tag mb-6 flex items-center gap-2.5 text-[15px] uppercase text-cyan sm:text-[16px]">
+              <span className="relative flex h-2 w-2 shrink-0">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan opacity-60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-cyan" />
+              </span>
               Risk intelligence for pump.fun · read-only agent
             </p>
             <h1 className="text-[2.8rem] font-semibold leading-[1.02] tracking-tight sm:text-[3.6rem] lg:text-[4.1rem]">
@@ -28,11 +32,14 @@ export default function Hero() {
               <br />
               below the <span className="text-skylight">surface.</span>
             </h1>
-            <p className="mt-7 max-w-md text-[16px] leading-relaxed text-text-secondary">
-              Abyss Agent dives into pump.fun tokens in the final stretch of the
-              bonding curve, and again after they migrate. It reports the risk
-              signals it can prove. Every call is logged — wins and misses,
-              public.
+            <p className="mt-7 max-w-lg text-[18px] font-medium leading-snug text-ice">
+              It watches every pump.fun bonding curve live, and dives in at the
+              two moments that actually matter: the final stretch before
+              graduation, and the migration to PumpSwap.
+            </p>
+            <p className="mt-4 max-w-md text-[15px] leading-relaxed text-text-secondary">
+              It reports the risk signals it can prove — never a verdict, never
+              a price call. Every dive is logged. Wins and misses, public.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-5">
               <Link

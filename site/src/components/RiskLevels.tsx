@@ -5,7 +5,7 @@ import { LEVELS } from "@/lib/levels";
 
 export default function RiskLevels() {
   return (
-    <section id="levels" className="border-b border-steel/30 py-28 lg:pl-28">
+    <section id="levels" className="border-b border-steel/30 bg-panel-raised/25 py-28 lg:pl-28">
       <div className="mx-auto max-w-6xl px-6">
         <Reveal>
           <DepthTag depth={1500} label="Risk levels" />

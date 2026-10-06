@@ -30,7 +30,7 @@ const RULES = [
 
 export default function Limits() {
   return (
-    <section id="limits" className="py-28 lg:pl-28">
+    <section id="limits" className="bg-panel-raised/25 py-28 lg:pl-28">
       <div className="mx-auto max-w-6xl px-6">
         <Reveal>
           <DepthTag depth={6000} label="Limits" />
