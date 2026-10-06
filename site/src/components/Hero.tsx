@@ -15,14 +15,6 @@ export default function Hero() {
       id="hero"
       className="relative overflow-hidden border-b border-steel/30 pb-24 pt-14 lg:pl-28 lg:pt-20"
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(55% 45% at 78% 8%, rgba(12,247,247,0.10), transparent 65%), radial-gradient(40% 35% at 10% 90%, rgba(94,184,232,0.06), transparent 70%)",
-        }}
-      />
       <MarineSnow />
 
       <div className="relative mx-auto max-w-6xl px-6">
@@ -34,10 +26,7 @@ export default function Hero() {
             <h1 className="text-[2.8rem] font-semibold leading-[1.02] tracking-tight sm:text-[3.6rem] lg:text-[4.1rem]">
               See what&rsquo;s
               <br />
-              below the{" "}
-              <span className="bg-linear-to-b from-ice from-40% to-skylight bg-clip-text text-transparent">
-                surface.
-              </span>
+              below the <span className="text-skylight">surface.</span>
             </h1>
             <p className="mt-7 max-w-md text-[16px] leading-relaxed text-text-secondary">
               Abyss Agent dives into pump.fun tokens in the final stretch of the
@@ -48,7 +37,7 @@ export default function Hero() {
             <div className="mt-9 flex flex-wrap items-center gap-5">
               <Link
                 href="/scan"
-                className="rounded bg-cyan px-6 py-3 text-[14px] font-semibold text-deep transition-shadow hover:shadow-[0_0_28px_rgba(12,247,247,0.45)]"
+                className="rounded bg-cyan px-6 py-3 text-[14px] font-semibold text-deep transition-opacity hover:opacity-90"
               >
                 Dive a token
               </Link>
@@ -82,23 +71,7 @@ export default function Hero() {
 
           <div className="flex flex-col items-center gap-8">
             <div className="relative h-[300px] w-[300px] sm:h-[380px] sm:w-[380px] lg:h-[420px] lg:w-[420px]">
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 rounded-full"
-                style={{
-                  background:
-                    "radial-gradient(circle at 50% 45%, rgba(12,247,247,0.22), rgba(4,9,28,0) 70%)",
-                }}
-              />
-              <span
-                aria-hidden="true"
-                className="absolute inset-[6%] animate-sonar rounded-full border border-cyan/50"
-              />
-              <span
-                aria-hidden="true"
-                className="absolute inset-[6%] animate-sonar rounded-full border border-cyan/40 [animation-delay:1.8s]"
-              />
-              <div className="absolute inset-[6%] overflow-hidden rounded-full border border-steel/70 shadow-[0_0_60px_-10px_rgba(12,247,247,0.35)]">
+              <div className="absolute inset-[6%] overflow-hidden rounded-full border border-steel/70">
                 <Image
                   src="/abyss-mascot-v2.png"
                   alt="Abyss Agent mascot — a cybernetic octopus"

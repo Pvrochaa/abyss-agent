@@ -40,13 +40,11 @@ export default function RiskLevels() {
             {LEVELS.map((level, i) => (
               <div
                 key={level.id}
-                className="flex h-full flex-col justify-between rounded-lg p-6 transition-transform duration-200 ease-out hover:-translate-y-1.5"
+                className="flex h-full flex-col justify-between rounded-lg p-6"
                 style={{
                   background: level.color,
                   color: level.text,
-                  boxShadow: level.ring
-                    ? "inset 0 0 0 1px #fffbea, 0 0 34px -8px rgba(255,251,234,0.35)"
-                    : undefined,
+                  boxShadow: level.ring ? "inset 0 0 0 1px #fffbea" : undefined,
                 }}
               >
                 <div>

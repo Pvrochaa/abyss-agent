@@ -79,7 +79,7 @@ export default function SampleReport() {
   }
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-steel/50 bg-panel/85 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.8),0_0_60px_-30px_rgba(12,247,247,0.35)]">
+    <div className="relative overflow-hidden rounded-xl border border-steel/50 bg-panel/85 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.8)]">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-steel/40 px-5 py-4 sm:px-6">
         <div className="flex items-center gap-3">
           <span className="font-mono flex h-9 w-9 items-center justify-center rounded-full border border-steel/70 bg-deep text-[11px] text-skylight">

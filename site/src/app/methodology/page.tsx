@@ -86,7 +86,7 @@ export default function MethodologyPage() {
               {LEVELS.map((level) => (
                 <div
                   key={level.id}
-                  className="rounded-lg p-5 transition-transform duration-200 ease-out hover:-translate-y-1.5"
+                  className="rounded-lg p-5"
                   style={{
                     background: level.color,
                     color: level.text,

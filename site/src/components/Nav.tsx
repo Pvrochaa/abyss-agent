@@ -51,8 +51,8 @@ export default function Nav({ railOffset = false }: { railOffset?: boolean }) {
 
   return (
     <header
-      className={`sticky top-0 z-50 border-b backdrop-blur-md transition-colors duration-300 ${
-        scrolled || open ? "border-steel/40 bg-deep/90" : "border-transparent bg-deep/40"
+      className={`sticky top-0 z-50 border-b transition-colors duration-300 ${
+        scrolled || open ? "border-steel/40 bg-deep" : "border-transparent bg-transparent"
       }`}
     >
       <div
@@ -64,7 +64,7 @@ export default function Nav({ railOffset = false }: { railOffset?: boolean }) {
             alt=""
             width={34}
             height={34}
-            className="rounded-full border border-steel/60 object-cover transition-shadow duration-300 group-hover:shadow-[0_0_14px_rgba(12,247,247,0.45)]"
+            className="rounded-full border border-steel/60 object-cover transition-colors duration-300 group-hover:border-cyan/70"
           />
           <span className="font-display text-lg font-semibold tracking-tight text-ice">
             Abyss Agent
@@ -95,7 +95,7 @@ export default function Nav({ railOffset = false }: { railOffset?: boolean }) {
         <div className="flex items-center gap-3">
           <Link
             href="/scan"
-            className="font-mono-tag rounded bg-cyan px-3.5 py-1.5 text-[11px] font-semibold uppercase text-deep transition-[box-shadow,opacity] hover:shadow-[0_0_18px_rgba(12,247,247,0.45)]"
+            className="font-mono-tag rounded bg-cyan px-3.5 py-1.5 text-[11px] font-semibold uppercase text-deep transition-opacity hover:opacity-90"
           >
             Dive a token
           </Link>

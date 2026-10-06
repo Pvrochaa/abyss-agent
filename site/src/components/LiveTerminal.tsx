@@ -59,7 +59,7 @@ export default function LiveTerminal() {
   }
 
   return (
-    <div className="w-full rounded-lg border border-steel/50 bg-trench/80 shadow-[0_0_40px_-12px_rgba(12,247,247,0.25)]">
+    <div className="w-full rounded-lg border border-steel/50 bg-trench/80 shadow-[0_20px_60px_-25px_rgba(0,0,0,0.9)]">
       <div className="flex items-center gap-2 border-b border-steel/40 px-4 py-2.5">
         <span className="h-2.5 w-2.5 rounded-full bg-steel/70" />
         <span className="h-2.5 w-2.5 rounded-full bg-steel/70" />

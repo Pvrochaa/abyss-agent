@@ -14,7 +14,7 @@ export default function NotFound() {
         <div className="mt-10 flex flex-wrap gap-5">
           <Link
             href="/"
-            className="rounded bg-cyan px-5 py-2.5 text-[13px] font-semibold text-deep transition-shadow hover:shadow-[0_0_24px_rgba(12,247,247,0.45)]"
+            className="rounded bg-cyan px-5 py-2.5 text-[13px] font-semibold text-deep transition-opacity hover:opacity-90"
           >
             Back to the surface
           </Link>
