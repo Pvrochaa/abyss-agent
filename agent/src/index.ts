@@ -4,7 +4,7 @@ import { CurveTracker } from "./curveTracker.js";
 import { getHolderConcentration, getHolderConcentrationExcludingLargest } from "./helius.js";
 import { getDevHoldingPct, getEarlyBuyers, detectBundles, buildFunderGraph } from "./wallets.js";
 import { score as scoreSignals } from "./scoring.js";
-import { generateReport } from "./report.js";
+import { generateReport, type ReportResult } from "./report.js";
 import * as db from "./db.js";
 
 if (!process.env.HELIUS_API_KEY) {
@@ -29,6 +29,17 @@ function logError(event: string, mint: string, err: unknown) {
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * A transient fallback (quota/overload) must not be written as if it were
+ * final — insertDive's coalesce keeps the first report forever, so writing
+ * dry text during an outage would lock it in even after the provider
+ * recovers. Leaving it null here means `npm run backfill-reports` can fill
+ * it in properly once the provider is back (see report.ts for why).
+ */
+function reportTextForStorage(report: ReportResult): string | null {
+  return report.transient ? null : report.text;
 }
 
 /**
@@ -137,7 +148,7 @@ pumpPortal.on("migration", async (migration) => {
       },
       level: result.level,
       rulesetVersion: result.rulesetVersion,
-      report: report.text,
+      report: reportTextForStorage(report),
     });
 
     if (creator) await db.incrementDeployerStage(creator, "migrated_count");
@@ -206,7 +217,7 @@ tracker.on("finalStretch", async (hit) => {
       },
       level: result.level,
       rulesetVersion: result.rulesetVersion,
-      report: report.text,
+      report: reportTextForStorage(report),
     });
     await db.incrementDeployerStage(hit.creator, "final_stretch_count");
   } catch (err) {

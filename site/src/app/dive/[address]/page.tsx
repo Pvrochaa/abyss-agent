@@ -3,6 +3,7 @@ import Link from "next/link";
 import PageShell from "@/components/PageShell";
 import SampleReport from "@/components/SampleReport";
 import { getDivesForMint } from "@/lib/db";
+import { LEVEL_BY_ID, levelChipStyle } from "@/lib/levels";
 
 export async function generateMetadata({
   params,
@@ -18,24 +19,43 @@ export async function generateMetadata({
 
 export const revalidate = 30;
 
-function formatSignalValue(value: unknown): string {
+// Scoring internals — useful in the database, noise on a public report page.
+const INTERNAL_SIGNAL_KEYS = new Set(["scoreReasons", "reportSource"]);
+
+const SIGNAL_LABELS: Record<string, string> = {
+  curveProgress: "Curve progress",
+  devHoldingPct: "Dev holding",
+  deployerHistory: "Deployer history",
+  earlyBuyers: "Early buyers found",
+  bundles: "Bundles detected",
+  funderGroups: "Shared-funder groups",
+  pool: "Migration pool",
+};
+
+function isDeployerHistory(v: unknown): v is { launchesCount: number; finalStretchCount: number; migratedCount: number } {
+  return typeof v === "object" && v !== null && "launchesCount" in v;
+}
+
+function formatSignalValue(key: string, value: unknown): string {
   if (value === null || value === undefined) return "—";
+
+  // Stored 0–1; a bare "0.93" next to "Curve progress" reads as 0.93%.
+  if (key === "curveProgress" && typeof value === "number") {
+    return `${(value * 100).toFixed(1)}%`;
+  }
+  if (key === "devHoldingPct" && typeof value === "number") {
+    return `${value.toFixed(1)}%`;
+  }
+  if (isDeployerHistory(value)) {
+    return `${value.launchesCount} launched · ${value.finalStretchCount} final stretch · ${value.migratedCount} migrated`;
+  }
+
   if (typeof value === "number") return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
   if (typeof value === "boolean") return value ? "yes" : "no";
   if (Array.isArray(value)) return String(value.length);
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }
-
-const SIGNAL_LABELS: Record<string, string> = {
-  curveProgress: "Curve progress toward migration",
-  devHoldingPct: "Dev holding, % of supply",
-  deployerHistory: "Deployer history (object)",
-  earlyBuyers: "Early buyers found",
-  bundles: "Bundles detected",
-  funderGroups: "Shared-funder groups",
-  pool: "Migration pool",
-};
 
 export default async function DivePage({
   params,
@@ -77,10 +97,26 @@ export default async function DivePage({
                   <h2 className="text-lg font-semibold text-ice">
                     {dive.stage === "final_stretch" ? "Final stretch" : "Migrated"}
                   </h2>
-                  <span className="font-mono-tag rounded-sm border border-steel/50 px-1.5 py-0.5 text-[10px] uppercase text-text-muted">
-                    {dive.level ? dive.level : "Scoring pending"}
-                  </span>
+                  {dive.level ? (
+                    <span
+                      className="font-display rounded px-3 py-1 text-[13px] font-semibold uppercase tracking-wide"
+                      style={levelChipStyle(LEVEL_BY_ID[dive.level])}
+                    >
+                      {LEVEL_BY_ID[dive.level].name}
+                    </span>
+                  ) : (
+                    <span className="font-mono-tag rounded-sm border border-steel/50 px-1.5 py-0.5 text-[10px] uppercase text-text-muted">
+                      Scoring pending
+                    </span>
+                  )}
                 </div>
+
+                {dive.report && (
+                  <blockquote className="mt-5 border-l-2 border-cyan/60 pl-4 text-[15px] leading-relaxed text-text-secondary">
+                    {dive.report}
+                  </blockquote>
+                )}
+
                 <dl className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3">
                   <div>
                     <dt className="font-mono-tag text-[10px] uppercase text-text-muted">
@@ -90,24 +126,29 @@ export default async function DivePage({
                       {dive.top10SupplyPct !== null ? `${dive.top10SupplyPct.toFixed(1)}%` : "—"}
                     </dd>
                   </div>
-                  {Object.entries(dive.signals ?? {}).map(([key, value]) => (
-                    <div key={key}>
-                      <dt className="font-mono-tag text-[10px] uppercase text-text-muted">
-                        {SIGNAL_LABELS[key] ?? key}
-                      </dt>
-                      <dd className="mt-1 font-mono text-sm text-ice">{formatSignalValue(value)}</dd>
-                    </div>
-                  ))}
+                  {Object.entries(dive.signals ?? {})
+                    .filter(([key]) => !INTERNAL_SIGNAL_KEYS.has(key))
+                    .map(([key, value]) => (
+                      <div key={key}>
+                        <dt className="font-mono-tag text-[10px] uppercase text-text-muted">
+                          {SIGNAL_LABELS[key] ?? key}
+                        </dt>
+                        <dd className="mt-1 font-mono text-sm text-ice">{formatSignalValue(key, value)}</dd>
+                      </div>
+                    ))}
                 </dl>
+
                 <p className="mt-5 text-[12px] text-text-muted">
                   Logged {new Date(dive.createdAt).toLocaleString("en-US")}
+                  {dive.rulesetVersion ? ` · scored under ruleset ${dive.rulesetVersion}` : ""}
                 </p>
               </div>
             ))}
             <p className="text-[13px] text-text-muted">
-              This is the raw signal Abyss Agent collected — scoring and the
-              written report haven&rsquo;t shipped yet, so there&rsquo;s no level or
-              verdict above, only data.
+              Levels come from deterministic rules, not from the model that
+              writes the summary. Outcome tracking at +24h, +7d and +30d
+              isn&rsquo;t live yet, so nothing here has been graded against what
+              actually happened.
             </p>
           </div>
         )}

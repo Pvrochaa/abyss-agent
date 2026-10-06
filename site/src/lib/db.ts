@@ -22,13 +22,14 @@ export type DiveRow = {
   top10SupplyPct: number | null;
   signals: Record<string, unknown>;
   report: string | null;
+  rulesetVersion: string | null;
   createdAt: string;
 };
 
 export async function getRecentDives(limit = 50): Promise<DiveRow[]> {
   if (!pool) return [];
   const result = await pool.query(
-    `select d.mint, t.symbol, d.stage, d.level, d.top10_supply_pct, d.signals, d.report, d.created_at
+    `select d.mint, t.symbol, d.stage, d.level, d.top10_supply_pct, d.signals, d.report, d.ruleset_version, d.created_at
      from dives d
      left join tokens t on t.mint = d.mint
      order by d.created_at desc
@@ -41,7 +42,7 @@ export async function getRecentDives(limit = 50): Promise<DiveRow[]> {
 export async function getDivesForMint(mint: string): Promise<DiveRow[]> {
   if (!pool) return [];
   const result = await pool.query(
-    `select d.mint, t.symbol, d.stage, d.level, d.top10_supply_pct, d.signals, d.report, d.created_at
+    `select d.mint, t.symbol, d.stage, d.level, d.top10_supply_pct, d.signals, d.report, d.ruleset_version, d.created_at
      from dives d
      left join tokens t on t.mint = d.mint
      where d.mint = $1
@@ -81,6 +82,7 @@ function mapDiveRow(row: {
   top10_supply_pct: string | null;
   signals: Record<string, unknown>;
   report: string | null;
+  ruleset_version: string | null;
   created_at: string;
 }): DiveRow {
   return {
@@ -91,6 +93,7 @@ function mapDiveRow(row: {
     top10SupplyPct: row.top10_supply_pct !== null ? Number(row.top10_supply_pct) : null,
     signals: row.signals ?? {},
     report: row.report,
+    rulesetVersion: row.ruleset_version,
     createdAt: row.created_at,
   };
 }

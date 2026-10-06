@@ -9,6 +9,7 @@
     "migrate": "tsx src/migrate.ts",
     "backfill-scores": "tsx src/backfillScores.ts",
     "test-guard": "tsx src/testGuard.ts",
+    "backfill-reports": "tsx src/backfillReports.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

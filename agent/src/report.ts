@@ -147,6 +147,15 @@ export type ReportResult = {
   text: string;
   source: "model" | "fallback";
   note?: string;
+  /**
+   * True when the fallback happened because the provider said "come back
+   * later" (quota/overload), not because the output was bad or missing a
+   * key. Callers that persist this should avoid writing a transient
+   * fallback as if it were final — a cache that never overwrites would lock
+   * in dry text forever for a dive that just happened to score during an
+   * outage. See backfillReports.ts, which re-runs exactly these cases.
+   */
+  transient?: boolean;
 };
 
 /**
@@ -178,7 +187,12 @@ export async function generateReport(input: ReportInput): Promise<ReportResult> 
       const retryable = err instanceof RetryableError;
       const lastAttempt = attempt === 2;
       if (lastAttempt) {
-        return { text: deterministicReport(input), source: "fallback", note: (err as Error).message };
+        return {
+          text: deterministicReport(input),
+          source: "fallback",
+          note: (err as Error).message,
+          transient: retryable,
+        };
       }
       // Back off on 429s specifically (CLAUDE.md §8); retry other errors once quickly.
       await sleep(retryable ? delay : 500);
@@ -186,5 +200,5 @@ export async function generateReport(input: ReportInput): Promise<ReportResult> 
     }
   }
 
-  return { text: deterministicReport(input), source: "fallback", note: "exhausted retries" };
+  return { text: deterministicReport(input), source: "fallback", note: "exhausted retries", transient: true };
 }
